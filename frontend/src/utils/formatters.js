@@ -18,14 +18,14 @@ export const CATEGORY_COLORS = {
   Other: '#64748b',     // slate-500
 };
 
-// Soft badge classes for category pills in the ExpenseList table
+// Soft badge classes for category pills in the ExpenseList & RecurringExpenses cards
 export const CATEGORY_BADGE_CLASSES = {
-  Food: 'bg-teal-50 text-teal-700 ring-teal-600/20',
-  Travel: 'bg-sky-50 text-sky-700 ring-sky-600/20',
-  Shopping: 'bg-indigo-50 text-indigo-700 ring-indigo-600/20',
-  Education: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
-  Bills: 'bg-amber-50 text-amber-700 ring-amber-600/20',
-  Other: 'bg-slate-100 text-slate-700 ring-slate-500/20',
+  Food: 'bg-teal-50 text-teal-700 ring-teal-600/20 dark:bg-teal-500/15 dark:text-teal-300 dark:ring-teal-400/25',
+  Travel: 'bg-sky-50 text-sky-700 ring-sky-600/20 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-sky-400/25',
+  Shopping: 'bg-indigo-50 text-indigo-700 ring-indigo-600/20 dark:bg-indigo-500/15 dark:text-indigo-300 dark:ring-indigo-400/25',
+  Education: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-400/25',
+  Bills: 'bg-amber-50 text-amber-700 ring-amber-600/20 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-400/25',
+  Other: 'bg-slate-100 text-slate-700 ring-slate-500/20 dark:bg-slate-500/20 dark:text-slate-300 dark:ring-slate-400/25',
 };
 
 const inrFormatter = new Intl.NumberFormat('en-IN', {

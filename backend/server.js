@@ -64,6 +64,7 @@ const requireDbConnection = (req, res, next) => {
 // 5. API Routes (guarded by requireDbConnection)
 app.use('/api/auth', requireDbConnection, require('./routes/authRoutes'));
 app.use('/api/expenses', requireDbConnection, require('./routes/expenseRoutes'));
+app.use('/api/recurring', requireDbConnection, require('./routes/recurringRoutes'));
 
 // 6. 404 Handler for unknown routes
 app.use((req, res) => {

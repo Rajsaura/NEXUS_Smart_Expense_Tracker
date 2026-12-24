@@ -144,3 +144,66 @@ export function generateSmartInsights(summary, monthLabel = 'this month') {
     (a, b) => (SEVERITY_PRIORITY[a.severity] ?? 9) - (SEVERITY_PRIORITY[b.severity] ?? 9)
   );
 }
+
+/**
+ * Predicts end-of-month spending (daily run-rate) for the current month and
+ * computes a historical trend estimate from previous months in `monthlyTrend`.
+ */
+export function predictMonthlySpending(
+  expenses = [],
+  monthlyTrend = [],
+  selectedMonth,
+  monthlyBudget = 0
+) {
+  const safeExpenses = Array.isArray(expenses) ? expenses : [];
+  const safeTrend = Array.isArray(monthlyTrend) ? monthlyTrend : [];
+
+  const now = new Date();
+  const currentMonthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const isCurrentMonth = selectedMonth === currentMonthStr;
+
+  const [year, month] = (selectedMonth || currentMonthStr).split('-').map(Number);
+  const totalDaysInMonth = new Date(year, month, 0).getDate() || 30;
+  const daysElapsed = isCurrentMonth ? Math.max(1, now.getDate()) : totalDaysInMonth;
+  const daysRemaining = isCurrentMonth ? Math.max(0, totalDaysInMonth - now.getDate()) : 0;
+
+  const totalSpent = Number(
+    safeExpenses.reduce((sum, item) => sum + (Number(item.amount) || 0), 0).toFixed(2)
+  );
+
+  const dailyAverage = totalSpent > 0 ? totalSpent / daysElapsed : 0;
+  const projectedSpend = isCurrentMonth
+    ? Math.round(dailyAverage * totalDaysInMonth)
+    : Math.round(totalSpent);
+
+  // Historical trend estimate from non-zero PREVIOUS months in monthlyTrend
+  const previousMonths = safeTrend.filter(
+    (item) => item.month !== selectedMonth && (Number(item.total) || 0) > 0
+  );
+  const trendMonthsCount = previousMonths.length;
+  const trendEstimate =
+    trendMonthsCount > 0
+      ? Math.round(
+          previousMonths.reduce((sum, item) => sum + Number(item.total), 0) /
+            trendMonthsCount
+        )
+      : null;
+
+  const budget = Number(monthlyBudget) || 0;
+  const willExceedBudget = budget > 0 && isCurrentMonth && projectedSpend > budget;
+  const projectedOverage = willExceedBudget ? Math.round(projectedSpend - budget) : 0;
+
+  return {
+    isCurrentMonth,
+    totalSpent,
+    daysElapsed,
+    totalDaysInMonth,
+    daysRemaining,
+    dailyAverage: Math.round(dailyAverage),
+    projectedSpend,
+    trendEstimate,
+    trendMonthsCount,
+    willExceedBudget,
+    projectedOverage,
+  };
+}

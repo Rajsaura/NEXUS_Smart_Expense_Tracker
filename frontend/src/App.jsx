@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -17,6 +17,20 @@ const loadStoredUser = () => {
 };
 
 /**
+ * Read persisted theme preference from localStorage (defaults to system preference or light).
+ */
+const loadInitialDarkMode = () => {
+  try {
+    const saved = localStorage.getItem('theme');
+    if (saved === 'dark') return true;
+    if (saved === 'light') return false;
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches || false;
+  } catch {
+    return false;
+  }
+};
+
+/**
  * ProtectedRoute wrapper: redirects unauthenticated visitors to /login.
  */
 function ProtectedRoute({ isAuthenticated, children }) {
@@ -29,8 +43,23 @@ function ProtectedRoute({ isAuthenticated, children }) {
 function App() {
   const [token, setToken] = useState(() => localStorage.getItem('token'));
   const [user, setUser] = useState(loadStoredUser);
+  const [isDark, setIsDark] = useState(loadInitialDarkMode);
 
   const isAuthenticated = Boolean(token && user);
+
+  // Sync the `dark` class on <html> and persist preference in localStorage
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', isDark);
+    try {
+      localStorage.setItem('theme', isDark ? 'dark' : 'light');
+    } catch {
+      // Ignore storage errors (e.g., restricted browsing mode)
+    }
+  }, [isDark]);
+
+  const handleToggleTheme = () => {
+    setIsDark((prev) => !prev);
+  };
 
   const handleAuthSuccess = (newToken, newUser) => {
     localStorage.setItem('token', newToken);
@@ -60,7 +89,11 @@ function App() {
             isAuthenticated ? (
               <Navigate to="/" replace />
             ) : (
-              <Login onAuthSuccess={handleAuthSuccess} />
+              <Login
+                onAuthSuccess={handleAuthSuccess}
+                isDark={isDark}
+                onToggleTheme={handleToggleTheme}
+              />
             )
           }
         />
@@ -70,7 +103,11 @@ function App() {
             isAuthenticated ? (
               <Navigate to="/" replace />
             ) : (
-              <Register onAuthSuccess={handleAuthSuccess} />
+              <Register
+                onAuthSuccess={handleAuthSuccess}
+                isDark={isDark}
+                onToggleTheme={handleToggleTheme}
+              />
             )
           }
         />
@@ -82,6 +119,8 @@ function App() {
                 user={user}
                 onUserUpdate={handleUserUpdate}
                 onLogout={handleLogout}
+                isDark={isDark}
+                onToggleTheme={handleToggleTheme}
               />
             </ProtectedRoute>
           }

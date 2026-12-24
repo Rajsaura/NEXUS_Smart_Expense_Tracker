@@ -14,6 +14,7 @@ import Navbar from '../components/Navbar';
 import ExpenseForm from '../components/ExpenseForm';
 import SmartInsights from '../components/SmartInsights';
 import SummaryCharts from '../components/SummaryCharts';
+import RecurringExpenses from '../components/RecurringExpenses';
 import ExpenseList from '../components/ExpenseList';
 import {
   formatCurrency,
@@ -21,10 +22,12 @@ import {
   getCurrentMonth,
 } from '../utils/formatters';
 
-function Dashboard({ user, onUserUpdate, onLogout }) {
+function Dashboard({ user, onUserUpdate, onLogout, isDark, onToggleTheme }) {
   const [selectedMonth, setSelectedMonth] = useState(getCurrentMonth);
   const [expenses, setExpenses] = useState([]);
   const [summary, setSummary] = useState(null);
+  const [recurringItems, setRecurringItems] = useState([]);
+  const [isLoadingRecurring, setIsLoadingRecurring] = useState(true);
   const [editingExpense, setEditingExpense] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
@@ -46,16 +49,33 @@ function Dashboard({ user, onUserUpdate, onLogout }) {
       setSummary(summaryRes.data);
     } catch (err) {
       setError(
-        err.response?.data?.message || 'Failed to load dashboard data. Please ensure the backend is running.'
+        err.response?.data?.message ||
+          'Failed to load dashboard data. Please ensure the backend is running.'
       );
     } finally {
       setIsLoading(false);
     }
   }, []);
 
+  const fetchRecurring = useCallback(async () => {
+    setIsLoadingRecurring(true);
+    try {
+      const { data } = await api.get('/recurring');
+      setRecurringItems(data);
+    } catch {
+      // Non-fatal: keep main dashboard usable even if recurring fetch fails briefly
+    } finally {
+      setIsLoadingRecurring(false);
+    }
+  }, []);
+
   useEffect(() => {
     fetchDashboardData(selectedMonth);
   }, [selectedMonth, fetchDashboardData]);
+
+  useEffect(() => {
+    fetchRecurring();
+  }, [fetchRecurring]);
 
   // Add or update an expense, then refresh both list and summary
   const handleSubmitExpense = async (payload, editingId) => {
@@ -84,6 +104,27 @@ function Dashboard({ user, onUserUpdate, onLogout }) {
       setEditingExpense(null);
     }
     await fetchDashboardData(selectedMonth);
+  };
+
+  // Recurring expense handlers
+  const handleAddRecurring = async (payload) => {
+    const { data } = await api.post('/recurring', payload);
+    setRecurringItems((prev) =>
+      [...prev, data].sort((a, b) => a.dayOfMonth - b.dayOfMonth)
+    );
+  };
+
+  const handleLogRecurring = async (id, month) => {
+    const { data } = await api.post(`/recurring/${id}/log-now`, { month });
+    setRecurringItems((prev) =>
+      prev.map((item) => (item._id === id ? data.recurring : item))
+    );
+    await fetchDashboardData(selectedMonth);
+  };
+
+  const handleDeleteRecurring = async (id) => {
+    await api.delete(`/recurring/${id}`);
+    setRecurringItems((prev) => prev.filter((item) => item._id !== id));
   };
 
   // Save updated monthly budget
@@ -122,7 +163,7 @@ function Dashboard({ user, onUserUpdate, onLogout }) {
   const progressWidth = Math.min(100, Math.max(0, percentUsed));
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
+    <div className="min-h-screen bg-slate-50 dark:bg-[#0b1120] flex flex-col transition-colors">
       <Navbar
         user={user}
         selectedMonth={selectedMonth}
@@ -131,6 +172,8 @@ function Dashboard({ user, onUserUpdate, onLogout }) {
           setSelectedMonth(m);
         }}
         onLogout={onLogout}
+        isDark={isDark}
+        onToggleTheme={onToggleTheme}
       />
 
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
@@ -138,7 +181,7 @@ function Dashboard({ user, onUserUpdate, onLogout }) {
         {error && (
           <div
             role="alert"
-            className="flex items-start gap-2.5 rounded-2xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700"
+            className="flex items-start gap-2.5 rounded-2xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 px-4 py-3 text-sm text-red-700 dark:text-red-300"
           >
             <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
             <span>{error}</span>
@@ -147,11 +190,11 @@ function Dashboard({ user, onUserUpdate, onLogout }) {
 
         {/* Overspent Alert Banner */}
         {isOverBudget && (
-          <div className="flex items-start gap-3 rounded-2xl bg-red-50 border border-red-200 px-4 py-3.5 text-sm text-red-800 shadow-sm">
-            <AlertTriangle className="w-5 h-5 text-red-600 mt-0.5 shrink-0" />
+          <div className="flex items-start gap-3 rounded-2xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 px-4 py-3.5 text-sm text-red-800 dark:text-red-200 shadow-sm">
+            <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400 mt-0.5 shrink-0" />
             <div>
               <p className="font-semibold">Monthly budget exceeded</p>
-              <p className="text-red-700 mt-0.5">
+              <p className="text-red-700 dark:text-red-300 mt-0.5">
                 You have spent{' '}
                 <span className="font-semibold">{formatCurrency(Math.abs(remainingBudget))}</span>{' '}
                 over your budget for {formatMonthLabel(selectedMonth)}.
@@ -163,24 +206,32 @@ function Dashboard({ user, onUserUpdate, onLogout }) {
         {/* Top 3 Summary Cards */}
         <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
           {/* Card 1: Total Spent */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 sm:p-6">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-5 sm:p-6 transition-colors">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-slate-500">Total Spent</span>
-              <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center">
+              <span className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                Total Spent
+              </span>
+              <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-500/15 text-teal-600 dark:text-teal-400 flex items-center justify-center">
                 <TrendingDown className="w-5 h-5" />
               </div>
             </div>
-            <p className="mt-3 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
+            <p className="mt-3 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
               {formatCurrency(totalSpent)}
             </p>
             <div className="mt-4">
-              <div className="flex items-center justify-between text-xs text-slate-500 mb-1.5">
+              <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-1.5">
                 <span>{formatMonthLabel(selectedMonth)}</span>
-                <span className={isOverBudget ? 'font-semibold text-red-600' : 'font-medium text-teal-700'}>
+                <span
+                  className={
+                    isOverBudget
+                      ? 'font-semibold text-red-600 dark:text-red-400'
+                      : 'font-medium text-teal-700 dark:text-teal-400'
+                  }
+                >
                   {percentUsed}% used
                 </span>
               </div>
-              <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+              <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                 <div
                   className={`h-full rounded-full transition-all duration-300 ${
                     isOverBudget ? 'bg-red-500' : 'bg-gradient-to-r from-teal-600 to-emerald-500'
@@ -192,9 +243,11 @@ function Dashboard({ user, onUserUpdate, onLogout }) {
           </div>
 
           {/* Card 2: Monthly Budget (Editable) */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 sm:p-6">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-5 sm:p-6 transition-colors">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-slate-500">Monthly Budget</span>
+              <span className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                Monthly Budget
+              </span>
               <div className="flex items-center gap-2">
                 {!isEditingBudget && (
                   <button
@@ -203,13 +256,13 @@ function Dashboard({ user, onUserUpdate, onLogout }) {
                       setBudgetInput(String(monthlyBudget));
                       setIsEditingBudget(true);
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-teal-700 hover:bg-teal-50 transition cursor-pointer"
+                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-teal-700 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-500/15 transition cursor-pointer"
                   >
                     <Pencil className="w-3.5 h-3.5" />
                     Edit
                   </button>
                 )}
-                <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
                   <Target className="w-5 h-5" />
                 </div>
               </div>
@@ -228,7 +281,7 @@ function Dashboard({ user, onUserUpdate, onLogout }) {
                     autoFocus
                     value={budgetInput}
                     onChange={(e) => setBudgetInput(e.target.value)}
-                    className="w-full rounded-xl border border-teal-500 bg-white pl-7 pr-3 py-2 text-base font-semibold text-slate-900 tabular-nums"
+                    className="w-full rounded-xl border border-teal-500 bg-white dark:bg-slate-800 pl-7 pr-3 py-2 text-base font-semibold text-slate-900 dark:text-slate-100 tabular-nums"
                   />
                 </div>
                 <button
@@ -242,35 +295,38 @@ function Dashboard({ user, onUserUpdate, onLogout }) {
                 <button
                   type="button"
                   onClick={handleCancelBudgetEdit}
-                  className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white p-2.5 text-slate-600 hover:bg-slate-50 transition cursor-pointer"
+                  className="inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-2.5 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition cursor-pointer"
                   title="Cancel"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </form>
             ) : (
-              <p className="mt-3 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
+              <p className="mt-3 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 tabular-nums">
                 {formatCurrency(monthlyBudget)}
               </p>
             )}
 
-            <p className="mt-4 text-xs text-slate-500">
-              Click <span className="font-medium text-slate-700">Edit</span> anytime to adjust your target limit.
+            <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
+              Click <span className="font-medium text-slate-700 dark:text-slate-200">Edit</span>{' '}
+              anytime to adjust your target limit.
             </p>
           </div>
 
           {/* Card 3: Remaining Balance */}
           <div
-            className={`rounded-2xl border shadow-sm p-5 sm:p-6 ${
+            className={`rounded-2xl border shadow-sm p-5 sm:p-6 transition-colors ${
               isOverBudget
-                ? 'bg-red-50/70 border-red-200'
-                : 'bg-white border-slate-200/80'
+                ? 'bg-red-50/70 dark:bg-red-500/10 border-red-200 dark:border-red-500/30'
+                : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800'
             }`}
           >
             <div className="flex items-center justify-between">
               <span
                 className={`text-sm font-medium ${
-                  isOverBudget ? 'text-red-700' : 'text-slate-500'
+                  isOverBudget
+                    ? 'text-red-700 dark:text-red-300'
+                    : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
                 {isOverBudget ? 'Over Budget By' : 'Remaining Balance'}
@@ -278,8 +334,8 @@ function Dashboard({ user, onUserUpdate, onLogout }) {
               <div
                 className={`w-10 h-10 rounded-xl flex items-center justify-center ${
                   isOverBudget
-                    ? 'bg-red-100 text-red-600'
-                    : 'bg-slate-100 text-slate-700'
+                    ? 'bg-red-100 dark:bg-red-500/20 text-red-600 dark:text-red-400'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
                 }`}
               >
                 {isOverBudget ? (
@@ -291,14 +347,20 @@ function Dashboard({ user, onUserUpdate, onLogout }) {
             </div>
             <p
               className={`mt-3 text-2xl sm:text-3xl font-bold tracking-tight tabular-nums ${
-                isOverBudget ? 'text-red-600' : 'text-emerald-600'
+                isOverBudget
+                  ? 'text-red-600 dark:text-red-400'
+                  : 'text-emerald-600 dark:text-emerald-400'
               }`}
             >
-              {isOverBudget ? formatCurrency(Math.abs(remainingBudget)) : formatCurrency(remainingBudget)}
+              {isOverBudget
+                ? formatCurrency(Math.abs(remainingBudget))
+                : formatCurrency(remainingBudget)}
             </p>
             <p
               className={`mt-4 text-xs font-medium ${
-                isOverBudget ? 'text-red-700' : 'text-slate-500'
+                isOverBudget
+                  ? 'text-red-700 dark:text-red-300'
+                  : 'text-slate-500 dark:text-slate-400'
               }`}
             >
               {isOverBudget
@@ -317,15 +379,31 @@ function Dashboard({ user, onUserUpdate, onLogout }) {
 
         {/* Smart Insights & Spending Alerts */}
         {!isLoading && summary && (
-          <SmartInsights summary={summary} selectedMonth={selectedMonth} />
+          <SmartInsights
+            summary={summary}
+            expenses={expenses}
+            selectedMonth={selectedMonth}
+          />
         )}
 
         {/* Charts Section */}
-        <SummaryCharts summary={summary} selectedMonth={selectedMonth} />
+        <SummaryCharts summary={summary} selectedMonth={selectedMonth} isDark={isDark} />
+
+        {/* Recurring Monthly Bills */}
+        <RecurringExpenses
+          items={recurringItems}
+          selectedMonth={selectedMonth}
+          onAddRecurring={handleAddRecurring}
+          onLogRecurring={handleLogRecurring}
+          onDeleteRecurring={handleDeleteRecurring}
+          isLoading={isLoadingRecurring}
+        />
 
         {/* Expense History Table */}
         <ExpenseList
           expenses={expenses}
+          summary={summary}
+          userName={user?.name}
           selectedMonth={selectedMonth}
           onEditExpense={(expense) => {
             setEditingExpense(expense);
