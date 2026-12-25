@@ -1,6 +1,7 @@
 # Smart Expense Tracker
 
 > **Intelligent Personal Expense Management System** — a full-stack web application built with **React**, **Node.js**, **Express**, and **MongoDB Atlas**, featuring **OCR receipt scanning**, **smart auto-categorization**, **end-of-month spending prediction**, **recurring bills**, **dark mode**, and **CSV / PDF monthly reports** — architected for seamless future Machine Learning integration. 
+
 DEMO:- https://nexus-smart-expense-tracker.pages.dev/
 
 ![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=0f172a)
